@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pong - Das klassische Spiel</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #fff;
+        }
+
+        h1 {
+            margin-bottom: 20px;
+            font-size: 2.5rem;
+            text-shadow: 0 0 10px #00ff88, 0 0 20px #00ff88;
+            letter-spacing: 5px;
+        }
+
+        .game-container {
+            position: relative;
+            border: 4px solid #00ff88;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.3);
+        }
+
+        canvas {
+            display: block;
+            background: #0a0a15;
+            border-radius: 6px;
+        }
+
+        .scoreboard {
+            display: flex;
+            justify-content: space-around;
+            width: 800px;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+        }
+
+        .score {
+            padding: 10px 30px;
+            background: rgba(0, 255, 136, 0.1);
+            border: 2px solid #00ff88;
+            border-radius: 8px;
+        }
+
+        .score span {
+            font-weight: bold;
+            color: #00ff88;
+        }
+
+        .controls {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .controls p {
+            margin: 5px 0;
+            color: #888;
+        }
+
+        .btn {
+            margin-top: 15px;
+            padding: 12px 30px;
+            font-size: 1rem;
+            background: transparent;
+            border: 2px solid #00ff88;
+            color: #00ff88;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            background: #00ff88;
+            color: #1a1a2e;
+        }
+
+        .game-mode {
+            margin-bottom: 20px;
+        }
+
+        .game-mode button {
+            margin: 0 10px;
+            padding: 10px 25px;
+            font-size: 1rem;
+            background: transparent;
+            border: 2px solid #00ff88;
+            color: #00ff88;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .game-mode button:hover,
+        .game-mode button.active {
+            background: #00ff88;
+            color: #1a1a2e;
+        }
+
+        .message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2rem;
+            text-align: center;
+            text-shadow: 0 0 10px #00ff88;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <h1>PONG</h1>
+
+    <div class="game-mode">
+        <button id="singlePlayer" class="active">1 Spieler</button>
+        <button id="twoPlayers">2 Spieler</button>
+    </div>
+
+    <div class="scoreboard">
+        <div class="score">Spieler 1: <span id="score1">0</span></div>
+        <div class="score">Spieler 2: <span id="score2">0</span></div>
+    </div>
+
+    <div class="game-container">
+        <canvas id="pongCanvas" width="800" height="500"></canvas>
+        <div class="message" id="message">Drücke LEERTASTE zum Starten</div>
+    </div>
+
+    <div class="controls">
+        <p><strong>Spieler 1:</strong> W (hoch) / S (runter)</p>
+        <p><strong>Spieler 2:</strong> Pfeiltasten ↑ / ↓</p>
+        <p><strong>Pause:</strong> LEERTASTE</p>
+        <button class="btn" id="resetBtn">Neues Spiel</button>
+    </div>
+
+    <script>
+        // Canvas und Kontext
+        const canvas = document.getElementById('pongCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Spielzustand
+        let gameRunning = false;
+        let singlePlayer = true;
+        let winningScore = 10;
+
+        // Ball
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: 10,
+            speedX: 5,
+            speedY: 5,
+            baseSpeed: 5,
+            maxSpeed: 12
+        };
+
+        // Schläger
+        const paddleHeight = 100;
+        const paddleWidth = 15;
+        const paddleSpeed = 8;
+
+        const player1 = {
+            x: 20,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            score: 0,
+            dy: 0
+        };
+
+        const player2 = {
+            x: canvas.width - 20 - paddleWidth,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            score: 0,
+            dy: 0
+        };
+
+        // Tasteneingaben
+        const keys = {
+            w: false,
+            s: false,
+            ArrowUp: false,
+            ArrowDown: false
+        };
+
+        // Event Listener für Tasten
+        document.addEventListener('keydown', (e) => {
+            if (e.key in keys) {
+                keys[e.key] = true;
+                e.preventDefault();
+            }
+            if (e.key === ' ' || e.key === 'Spacebar') {
+                e.preventDefault();
+                toggleGame();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key in keys) {
+                keys[e.key] = false;
+            }
+        });
+
+        // Spielmodus-Buttons
+        document.getElementById('singlePlayer').addEventListener('click', () => {
+            singlePlayer = true;
+            document.getElementById('singlePlayer').classList.add('active');
+            document.getElementById('twoPlayers').classList.remove('active');
+            resetGame();
+        });
+
+        document.getElementById('twoPlayers').addEventListener('click', () => {
+            singlePlayer = false;
+            document.getElementById('twoPlayers').classList.add('active');
+            document.getElementById('singlePlayer').classList.remove('active');
+            resetGame();
+        });
+
+        // Reset-Button
+        document.getElementById('resetBtn').addEventListener('click', resetGame);
+
+        // Spiel umschalten
+        function toggleGame() {
+            if (!gameRunning) {
+                gameRunning = true;
+                document.getElementById('message').style.display = 'none';
+            } else {
+                gameRunning = false;
+                document.getElementById('message').textContent = 'PAUSE';
+                document.getElementById('message').style.display = 'block';
+            }
+        }
+
+        // Spiel zurücksetzen
+        function resetGame() {
+            player1.score = 0;
+            player2.score = 0;
+            updateScoreboard();
+            resetBall();
+            player1.y = canvas.height / 2 - paddleHeight / 2;
+            player2.y = canvas.height / 2 - paddleHeight / 2;
+            gameRunning = false;
+            document.getElementById('message').textContent = 'Drücke LEERTASTE zum Starten';
+            document.getElementById('message').style.display = 'block';
+        }
+
+        // Ball zurücksetzen
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.speedX = ball.baseSpeed * (Math.random() > 0.5 ? 1 : -1);
+            ball.speedY = ball.baseSpeed * (Math.random() > 0.5 ? 1 : -1);
+        }
+
+        // Spielstand aktualisieren
+        function updateScoreboard() {
+            document.getElementById('score1').textContent = player1.score;
+            document.getElementById('score2').textContent = player2.score;
+        }
+
+        // KI für Spieler 2
+        function aiMove() {
+            const targetY = ball.y - player2.height / 2;
+            const difficulty = 0.06; // Schwierigkeit (0-1)
+
+            if (ball.speedX > 0) { // Ball bewegt sich zur KI
+                player2.y += (targetY - player2.y) * difficulty;
+            }
+
+            // Grenzen einhalten
+            if (player2.y < 0) player2.y = 0;
+            if (player2.y + player2.height > canvas.height) {
+                player2.y = canvas.height - player2.height;
+            }
+        }
+
+        // Kollisionserkennung
+        function checkCollision(paddle) {
+            return ball.x - ball.radius < paddle.x + paddle.width &&
+                   ball.x + ball.radius > paddle.x &&
+                   ball.y - ball.radius < paddle.y + paddle.height &&
+                   ball.y + ball.radius > paddle.y;
+        }
+
+        // Spiellogik aktualisieren
+        function update() {
+            if (!gameRunning) return;
+
+            // Spieler 1 Bewegung
+            if (keys.w) player1.y -= paddleSpeed;
+            if (keys.s) player1.y += paddleSpeed;
+
+            // Spieler 2 Bewegung (oder KI)
+            if (singlePlayer) {
+                aiMove();
+            } else {
+                if (keys.ArrowUp) player2.y -= paddleSpeed;
+                if (keys.ArrowDown) player2.y += paddleSpeed;
+            }
+
+            // Schläger-Grenzen
+            player1.y = Math.max(0, Math.min(canvas.height - player1.height, player1.y));
+            player2.y = Math.max(0, Math.min(canvas.height - player2.height, player2.y));
+
+            // Ball bewegen
+            ball.x += ball.speedX;
+            ball.y += ball.speedY;
+
+            // Wand-Kollision (oben/unten)
+            if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+                ball.speedY = -ball.speedY;
+                ball.y = ball.y - ball.radius < 0 ? ball.radius : canvas.height - ball.radius;
+            }
+
+            // Schläger-Kollision
+            if (checkCollision(player1)) {
+                ball.x = player1.x + player1.width + ball.radius;
+                const hitPos = (ball.y - (player1.y + player1.height / 2)) / (player1.height / 2);
+                ball.speedY = hitPos * ball.baseSpeed;
+                ball.speedX = Math.abs(ball.speedX) * 1.05;
+                if (Math.abs(ball.speedX) > ball.maxSpeed) ball.speedX = ball.maxSpeed;
+            }
+
+            if (checkCollision(player2)) {
+                ball.x = player2.x - ball.radius;
+                const hitPos = (ball.y - (player2.y + player2.height / 2)) / (player2.height / 2);
+                ball.speedY = hitPos * ball.baseSpeed;
+                ball.speedX = -Math.abs(ball.speedX) * 1.05;
+                if (Math.abs(ball.speedX) > ball.maxSpeed) ball.speedX = -ball.maxSpeed;
+            }
+
+            // Punktgewinn
+            if (ball.x < 0) {
+                player2.score++;
+                updateScoreboard();
+                checkWin();
+                resetBall();
+            }
+
+            if (ball.x > canvas.width) {
+                player1.score++;
+                updateScoreboard();
+                checkWin();
+                resetBall();
+            }
+        }
+
+        // Gewinner prüfen
+        function checkWin() {
+            if (player1.score >= winningScore) {
+                gameRunning = false;
+                document.getElementById('message').textContent = 'Spieler 1 gewinnt!';
+                document.getElementById('message').style.display = 'block';
+            } else if (player2.score >= winningScore) {
+                gameRunning = false;
+                const winner = singlePlayer ? 'Computer' : 'Spieler 2';
+                document.getElementById('message').textContent = winner + ' gewinnt!';
+                document.getElementById('message').style.display = 'block';
+            }
+        }
+
+        // Zeichnen
+        function draw() {
+            // Hintergrund
+            ctx.fillStyle = '#0a0a15';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Mittellinie
+            ctx.setLineDash([10, 10]);
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Mittelkreis
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, 50, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Schläger
+            ctx.fillStyle = '#00ff88';
+            ctx.shadowColor = '#00ff88';
+            ctx.shadowBlur = 15;
+
+            // Spieler 1 Schläger
+            ctx.fillRect(player1.x, player1.y, player1.width, player1.height);
+
+            // Spieler 2 Schläger
+            ctx.fillRect(player2.x, player2.y, player2.width, player2.height);
+
+            // Ball
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+        }
+
+        // Spielschleife
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Spiel starten
+        gameLoop();
+    </script>
+</body>
+</html>
